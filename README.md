@@ -25,7 +25,7 @@
 
 Сервисы и доступ
 - Доступ с хоста только к эмулятору:
-  - UI: http://localhost:8080/ (emulator)
+  - UI: http://localhost:8083/ (emulator)
   - /v1/health — проверка здоровья каждого сервиса локально
   - /v1/run — one-shot orchestration (emulator)
   - /v1/config, /v1/control, /v1/stats — управление генератором нагрузки
@@ -63,16 +63,16 @@ Emulator: UI и генератор
 
 Примеры запросов (smoke)
 - Health:
-  curl -s http://localhost:8080/v1/health | jq .
+  curl -s http://localhost:8083/v1/health | jq .
 - One-shot через UI или curl:
-  curl -s -X POST http://localhost:8080/v1/run -H "Content-Type: application/json" -d '{"mode":"parallel","steps":["go","python"],"payload":{"k":"v"}}' | jq .
+  curl -s -X POST http://localhost:8083/v1/run -H "Content-Type: application/json" -d '{"mode":"parallel","steps":["go","python"],"payload":{"k":"v"}}' | jq .
 - Управление генератором:
-  curl -X POST http://localhost:8080/v1/control -H "Content-Type: application/json" -d '{"state":"start"}'
-  curl -X POST http://localhost:8080/v1/config -H "Content-Type: application/json" -d '{"users":2,"rps":10,"randomness":0.5,"actions":["ping"],"targets":["go-service","python-service"],"jitter_ms":50,"payload_bytes":128}'
+  curl -X POST http://localhost:8083/v1/control -H "Content-Type: application/json" -d '{"state":"start"}'
+  curl -X POST http://localhost:8083/v1/config -H "Content-Type: application/json" -d '{"users":2,"rps":10,"randomness":0.5,"actions":["ping"],"targets":["go-service","python-service"],"jitter_ms":50,"payload_bytes":128}'
 
 DoD (быстрая проверка)
 - docker compose up -d --build; убедиться, что все контейнеры healthy.
-- UI доступен по http://localhost:8080/.
+- UI доступен по http://localhost:8083/.
 - One-shot: отправка по выбранным сервисам → ответ содержит request_id и results для каждого сервиса.
 - Генератор: Start → через 10-15s stats.sent_requests > 0, per_service.sent > 0.
 - Логи:
