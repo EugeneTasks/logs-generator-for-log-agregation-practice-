@@ -1,0 +1,351 @@
+openapi: 3.0.3
+info:
+  title: "Local System Services API"
+  description: "API definitions for a local system of 4 services (Go, Python, Java + Emulator). All services communicate over a private network. The emulator is the only service exposed to the host."
+  version: "1.0.0"
+
+servers:
+  - url: http://go-service:8080/v1
+    description: Go Service (S1)
+  - url: http://python-service:8080/v1
+    description: Python Service (S2)
+  - url: http://java-service:8080/v1
+    description: Java Service (S3)
+  - url: http://emulator:8080/v1
+    description: Emulator Service (S4)
+
+tags:
+  - name: "Services (S1, S2, S3)"
+    description: "Common endpoints for Go, Python, and Java services."
+  - name: "Emulator (S4)"
+    description: "Endpoints for the load generator and UI backend."
+
+paths:
+  /health:
+    get:
+      tags:
+        - "Services (S1, S2, S3)"
+      summary: "Health check endpoint"
+      description: "Returns the current operational status of the service."
+      operationId: getHealth
+      responses:
+        '200':
+          description: "Service is healthy."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              examples:
+                go-service:
+                  value:
+                    status: "ok"
+                    service: "go-service"
+                    ts: "2025-08-15T10:00:00Z"
+
+  /process:
+    post:
+      tags:
+        - "Services (S1, S2, S3)"
+      summary: "Process a generic request"
+      description: "Accepts a generic payload, optionally waits for a specified delay, and returns a confirmation. This endpoint is the target for the load emulator."
+      operationId: processRequest
+      parameters:
+        - $ref: '#/components/parameters/XRequestIDHeader'
+      requestBody:
+        description: "The request payload."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProcessRequest'
+            examples:
+              simple:
+                summary: "A simple request"
+                value:
+                  user_id: "a1b2c3d4-e5f6-7890-1234-567890abcdef"
+                  action: "login"
+              with_delay_and_payload:
+                summary: "A request with delay and custom payload"
+                value:
+                  user_id: "a1b2c3d4-e5f6-7890-1234-567890abcdef"
+                  action: "update_profile"
+                  delay_ms: 150
+                  payload:
+                    theme: "dark"
+                    notifications: false
+      responses:
+        '200':
+          description: "Request processed successfully."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessSuccessResponse'
+              examples:
+                go-service-response:
+                  value:
+                    ok: true
+                    service: "go-service"
+                    request_id: "a1b2c3d4-e5f6-7890-1234-567890abcdef"
+                    echoed:
+                      theme: "dark"
+                      notifications: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /config:
+    get:
+      tags:
+        - "Emulator (S4)"
+      summary: "Get current load configuration"
+      description: "Retrieves the current settings for the load generator."
+      operationId: getConfig
+      responses:
+        '200':
+          description: "Current load generator configuration."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmulatorConfig'
+    post:
+      tags:
+        - "Emulator (S4)"
+      summary: "Set new load configuration"
+      description: "Updates the entire configuration for the load generator. This will restart the load generation task with the new parameters."
+      operationId: setConfig
+      requestBody:
+        description: "The new configuration object."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmulatorConfig'
+      responses:
+        '200':
+          description: "Configuration has been updated successfully."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmulatorConfig'
+
+  /stats:
+    get:
+      tags:
+        - "Emulator (S4)"
+      summary: "Get load generation statistics"
+      description: "Returns real-time statistics about the load generation process since it was last started/configured."
+      operationId: getStats
+      responses:
+        '200':
+          description: "Current load generation statistics."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmulatorStats'
+
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          description: "The operational status."
+          example: "ok"
+        service:
+          type: string
+          description: "The name of the service providing the response."
+          example: "go-service"
+        ts:
+          type: string
+          format: date-time
+          description: "The timestamp of the health check in ISO8601 format."
+          example: "2025-08-15T10:00:00Z"
+
+    ProcessRequest:
+      type: object
+      required:
+        - user_id
+        - action
+      properties:
+        user_id:
+          type: string
+          description: "Identifier of the user initiating the action."
+          example: "a1b2c3d4-e5f6-7890-1234-567890abcdef"
+        action:
+          type: string
+          description: "The type of action being performed."
+          example: "login"
+        payload:
+          type: object
+          additionalProperties: true
+          description: "Optional arbitrary data associated with the action."
+          example:
+            source: "web-client"
+        delay_ms:
+          type: integer
+          minimum: 0
+          description: "Instructs the service to wait for this many milliseconds before responding."
+          example: 100
+
+    ProcessSuccessResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          description: "Indicates if the request was successful."
+          example: true
+        service:
+          type: string
+          description: "The name of the service that processed the request."
+          example: "go-service"
+        request_id:
+          type: string
+          description: "The correlation ID passed in the X-Request-ID header."
+          example: "a1b2c3d4-e5f6-7890-1234-567890abcdef"
+        echoed:
+          type: object
+          additionalProperties: true
+          description: "The payload from the original request, if it existed."
+
+    ErrorResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          description: "Indicates that the request failed."
+          example: false
+        code:
+          type: string
+          description: "A machine-readable error code."
+          example: "BAD_REQUEST"
+        message:
+          type: string
+          description: "A human-readable description of the error."
+          example: "Field 'user_id' is required."
+
+    EmulatorConfig:
+      type: object
+      properties:
+        users:
+          type: integer
+          minimum: 1
+          description: "Number of simulated unique users."
+          example: 50
+        rps:
+          type: number
+          minimum: 0
+          description: "Target requests per second (RPS) for the whole system."
+          example: 10
+        randomness:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: "Factor of randomness for request timing (0=none, 1=max)."
+          example: 0.5
+        actions:
+          type: array
+          items:
+            type: string
+          description: "List of possible 'action' values to send in requests."
+          example: ["login", "logout", "get_profile", "update_profile"]
+        targets:
+          type: array
+          items:
+            type: string
+          description: "List of service hostnames to target (e.g., 'go-service:8080')."
+          example: ["go-service:8080", "python-service:8080", "java-service:8080"]
+        jitter_ms:
+          type: integer
+          minimum: 0
+          description: "Maximum random delay added to requests to simulate network latency."
+          example: 50
+        payload_bytes:
+          type: integer
+          minimum: 0
+          description: "Size of the generated random payload in bytes."
+          example: 256
+
+    EmulatorStats:
+      type: object
+      properties:
+        start_time:
+          type: string
+          format: date-time
+          description: "Timestamp when the current load test was started."
+        uptime_s:
+          type: number
+          description: "Total uptime in seconds for the current load test."
+        sent_requests:
+          type: integer
+          description: "Total number of requests sent."
+        ok_responses:
+          type: integer
+          description: "Total number of successful (2xx) responses received."
+        errors_by_code:
+          type: object
+          additionalProperties:
+            type: integer
+          description: "A map of non-2xx status codes to their counts."
+          example:
+            "400": 10
+            "500": 2
+        per_service:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              sent:
+                type: integer
+              ok:
+                type: integer
+              avg_latency_ms:
+                type: number
+          description: "Detailed statistics for each target service."
+          example:
+            "go-service:8080":
+              sent: 100
+              ok: 98
+              avg_latency_ms: 55.5
+            "python-service:8080":
+              sent: 102
+              ok: 102
+              avg_latency_ms: 72.1
+
+  parameters:
+    XRequestIDHeader:
+      name: X-Request-ID
+      in: header
+      description: "A unique identifier for the request, used for tracing and correlation across services. Should be a UUID."
+      required: true
+      schema:
+        type: string
+        format: uuid
+      example: "a1b2c3d4-e5f6-7890-1234-567890abcdef"
+
+  responses:
+    BadRequest:
+      description: "Bad Request. The server cannot or will not process the request due to something that is perceived to be a client error (e.g., malformed request syntax)."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            missing-field:
+              value:
+                ok: false
+                code: "BAD_REQUEST"
+                message: "Field 'user_id' is required."
+    InternalError:
+      description: "Internal Server Error. The server encountered an unexpected condition that prevented it from fulfilling the request."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            db-error:
+              value:
+                ok: false
+                code: "INTERNAL_ERROR"
+                message: "An unexpected error occurred while processing the request."

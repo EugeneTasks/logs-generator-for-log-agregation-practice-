@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Emulator - Load Generator</title>
+<style>
+body { font-family: Arial, sans-serif; margin: 16px; max-width: 1100px; }
+label { display:block; margin-top:8px; }
+input[type="text"], input[type="number"], textarea, select { width:100%; padding:8px; box-sizing:border-box; }
+button { margin-top:8px; padding:8px 12px; }
+.row { display:flex; gap:8px; flex-wrap:wrap; }
+.col { flex:1; min-width:200px; }
+.panel { border:1px solid #ddd; padding:12px; border-radius:6px; margin-bottom:12px; background:#fafafa; }
+#stats { margin-top:12px; background:#f5f5f5; padding:8px; border-radius:4px; }
+#oneShotResults {
+  overflow-x: auto;
+  max-width: 100%;
+}
+#oneShotResults table { width:100%; table-layout: fixed; border-collapse:collapse; margin-top:8px; }
+#oneShotResults th, #oneShotResults td {
+  word-break: break-word;
+  white-space: normal;
+  max-width: 260px;
+  border:1px solid #ccc; padding:6px; text-align:left;
+}
+.ok { background:#e6ffed; }
+.warn { background:#fff8e6; }
+.err { background:#ffecec; }
+.spinner { display:inline-block; width:16px; height:16px; border:2px solid #ccc; border-top-color:#333; border-radius:50%; animation:spin 1s linear infinite; vertical-align:middle; margin-left:8px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.toast { position:fixed; right:16px; top:16px; background:#333; color:#fff; padding:8px 12px; border-radius:4px; opacity:0.95; }
+.small { font-size:0.9em; color:#666; }
+.copybtn { margin-left:8px; padding:4px 8px; }
+</style>
+</head>
+<body>
+<h2>Emulator Control Panel</h2>
+
+<div class="panel">
+  <h3>Load Generator Configuration</h3>
+  <form id="cfgForm">
+    <div class="row">
+      <div class="col">
+        <label>Users: <input id="users" type="number" min="1" value="1"></label>
+        <label>RPS: <input id="rps" type="number" min="0" step="0.1" value="0"></label>
+        <label>Randomness (0..1): <input id="randomness" type="number" min="0" max="1" step="0.01" value="0"></label>
+      </div>
+      <div class="col">
+        <label>Actions (comma separated): <input id="actions" type="text" value="ping"></label>
+        <label>Targets (comma separated): <input id="targets" type="text" value="go-service,python-service,java-service"></label>
+        <label>Jitter_ms: <input id="jitter" type="number" min="0" value="0"></label>
+      </div>
+      <div class="col">
+        <label>Payload bytes: <input id="payload" type="number" min="0" value="0"></label>
+        <div style="margin-top:8px;">
+          <button type="button" id="applyBtn">Apply</button>
+          <button type="button" id="startBtn">Start</button>
+          <button type="button" id="stopBtn">Stop</button>
+          <button type="button" id="resetBtn">Reset Stats</button>
+        </div>
+      </div>
+    </div>
+  </form>
+</div>
+
+<div class="panel">
+  <h3>One-shot request</h3>
+  <div style="display:flex; gap:12px; flex-wrap:wrap;">
+    <div style="flex:1; min-width:280px;">
+      <label>Targets:</label>
+      <label><input type="checkbox" class="one-target" value="go-service" checked> go-service</label>
+      <label><input type="checkbox" class="one-target" value="python-service" checked> python-service</label>
+      <label><input type="checkbox" class="one-target" value="java-service" checked> java-service</label>
+
+      <label>Mode:
+        <select id="oneMode">
+          <option value="sequential">sequential</option>
+          <option value="parallel" selected>parallel</option>
+        </select>
+      </label>
+
+      <label>Action: <input id="oneAction" type="text" value="ping"></label>
+      <label>Delay_ms: <input id="oneDelay" type="number" min="0" value="0"></label>
+      <label>Payload JSON (optional): <textarea id="onePayloadJson" rows="4" placeholder='{"k":"v"}'></textarea></label>
+      <label>Payload bytes (used if JSON empty): <input id="onePayloadBytes" type="number" min="0" value="0"></label>
+
+      <label><input id="oneStopOnError" type="checkbox"> Stop on error (only for sequential)</label>
+
+      <div style="margin-top:8px;">
+        <button id="sendOnceBtn">Send once</button>
+        <span id="sendSpinner" style="display:none" class="spinner"></span>
+        <button id="copyReqBtn" class="copybtn" style="display:none">Copy req_id</button>
+      </div>
+      <div id="oneError" class="small" style="color:#b00;margin-top:8px;"></div>
+    </div>
+
+    <div style="flex:1; min-width:320px;">
+      <h4>Result</h4>
+      <div id="oneMeta" class="small">request_id: <span id="metaReq">-</span> total_ms: <span id="metaTotal">-</span></div>
+      <div id="oneShotResults"></div>
+    </div>
+  </div>
+</div>
+
+<div id="stats" class="panel">
+  <h3>Stats</h3>
+  <pre id="statsPre">Loading...</pre>
+</div>
+
+<div id="toast" class="toast" style="display:none"></div>
+
+<script>
+// utility uuid v4 (simple)
+function uuidv4() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+    var r = Math.random()*16|0, v = c=='x' ? r : (r&0x3|0x8);
+    return v.toString(16);
+  });
+}
+
+// Persist settings
+const LS_CFG_KEY = 'emu_cfg_v1';
+function saveGeneratorCfg(){
+  const cfg = { users: +document.getElementById('users').value,
+    rps: +document.getElementById('rps').value,
+    randomness: +document.getElementById('randomness').value,
+    actions: document.getElementById('actions').value,
+    targets: document.getElementById('targets').value,
+    jitter: +document.getElementById('jitter').value,
+    payload: +document.getElementById('payload').value };
+  localStorage.setItem(LS_CFG_KEY, JSON.stringify(cfg));
+}
+function loadGeneratorCfg(){
+  const raw = localStorage.getItem(LS_CFG_KEY);
+  if(!raw) return;
+  try{
+    const c = JSON.parse(raw);
+    document.getElementById('users').value = c.users||1;
+    document.getElementById('rps').value = c.rps||0;
+    document.getElementById('randomness').value = c.randomness||0;
+    document.getElementById('actions').value = c.actions||'ping';
+    document.getElementById('targets').value = c.targets||'go-service,python-service,java-service';
+    document.getElementById('jitter').value = c.jitter||0;
+    document.getElementById('payload').value = c.payload||0;
+  }catch(e){}
+}
+loadGeneratorCfg();
+
+// apply/start/stop/reset bindings (existing behavior)
+document.getElementById('applyBtn').addEventListener('click', async ()=>{
+  const cfg = {
+    users: parseInt(document.getElementById('users').value)||1,
+    rps: parseFloat(document.getElementById('rps').value)||0,
+    randomness: parseFloat(document.getElementById('randomness').value)||0,
+    actions: document.getElementById('actions').value.split(',').map(s=>s.trim()).filter(Boolean),
+    targets: document.getElementById('targets').value.split(',').map(s=>s.trim()).filter(Boolean),
+    jitter_ms: parseInt(document.getElementById('jitter').value)||0,
+    payload_bytes: parseInt(document.getElementById('payload').value)||0
+  };
+  try {
+    const res = await fetch('/v1/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});
+    if(!res.ok) throw new Error('apply failed');
+    saveGeneratorCfg();
+    toast('Config applied');
+  } catch(err){ toast('Error applying config'); }
+});
+
+document.getElementById('startBtn').addEventListener('click', async ()=>{
+  await control('start'); saveGeneratorCfg();
+});
+document.getElementById('stopBtn').addEventListener('click', async ()=> await control('stop'));
+document.getElementById('resetBtn').addEventListener('click', async ()=> {
+  await control('reset_stats');
+  toast('Stats reset');
+});
+
+async function control(state){
+  try{
+    const res = await fetch('/v1/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state})});
+    if(!res.ok) throw new Error('control failed');
+    const j = await res.json();
+    toast('State: '+j.state);
+  }catch(e){ toast('Control error'); }
+}
+
+// One-shot implementation
+const sendBtn = document.getElementById('sendOnceBtn');
+const spinner = document.getElementById('sendSpinner');
+const oneError = document.getElementById('oneError');
+const metaReq = document.getElementById('metaReq');
+const metaTotal = document.getElementById('metaTotal');
+const resultsDiv = document.getElementById('oneShotResults');
+const copyBtn = document.getElementById('copyReqBtn');
+
+sendBtn.addEventListener('click', async ()=>{
+  oneError.textContent = '';
+  resultsDiv.innerHTML = '';
+  metaReq.textContent = '-';
+  metaTotal.textContent = '-';
+  copyBtn.style.display = 'none';
+
+  // collect targets
+  const targets = Array.from(document.querySelectorAll('.one-target'))
+    .filter(cb => cb.checked).map(cb => cb.value);
+  if(targets.length === 0){
+    oneError.textContent = 'Select at least one target';
+    return;
+  }
+  const mode = document.getElementById('oneMode').value;
+  const action = document.getElementById('oneAction').value.trim() || 'ping';
+  const delay = parseInt(document.getElementById('oneDelay').value);
+  if(isNaN(delay) || delay < 0){ oneError.textContent = 'delay_ms must be >=0'; return; }
+  const payloadText = document.getElementById('onePayloadJson').value.trim();
+  const payloadBytes = parseInt(document.getElementById('onePayloadBytes').value) || 0;
+  let payloadObj = undefined;
+  if(payloadText.length > 0){
+    try { payloadObj = JSON.parse(payloadText); }
+    catch(e){ oneError.textContent = 'Payload JSON invalid'; return; }
+  } else if(payloadBytes > 0){
+    let n = payloadBytes;
+    if(n > 1000000) n = 1000000;
+    payloadObj = { blob: 'a'.repeat(n) };
+  }
+  const stopOnError = document.getElementById('oneStopOnError').checked;
+
+  // map targets to steps
+  const mapping = { 'go-service':'go', 'python-service':'python', 'java-service':'java' };
+  const steps = targets.map(t => mapping[t]).filter(Boolean);
+  if(steps.length === 0){ oneError.textContent = 'No valid steps from targets'; return; }
+
+  // build body
+  const body = { mode, steps };
+  if(payloadObj) body.payload = payloadObj;
+  if(!isNaN(delay) && delay > 0) body.delay_ms = delay;
+  if(stopOnError) body.stop_on_error = true;
+
+  // generate req id
+  const reqID = uuidv4();
+  metaReq.textContent = reqID;
+  copyBtn.style.display = 'inline-block';
+  copyBtn.onclick = ()=> { navigator.clipboard.writeText(reqID); toast('req_id copied'); };
+
+  // disable send
+  sendBtn.disabled = true; spinner.style.display = 'inline-block';
+  try{
+    const controller = new AbortController();
+    const timeout = setTimeout(()=> controller.abort(), 15000);
+    const resp = await fetch('/v1/run', {
+      method: 'POST',
+      headers: { 'Content-Type':'application/json', 'X-Request-ID': reqID },
+      body: JSON.stringify(body),
+      signal: controller.signal
+    });
+    clearTimeout(timeout);
+    const text = await resp.text();
+    let json;
+    try{ json = JSON.parse(text); } catch(e){ throw new Error('invalid json response'); }
+    // display
+    metaTotal.textContent = json.total_ms || '-';
+    renderOneShotResults(json);
+    // success toast
+  } catch(err){
+    oneError.textContent = 'Request failed: '+err.message;
+    toast('One-shot failed');
+  } finally {
+    sendBtn.disabled = false; spinner.style.display = 'none';
+  }
+});
+
+function renderOneShotResults(json){
+  const results = json.results || [];
+  let html = '<table><thead><tr><th>service</th><th>status</th><th>duration_ms</th><th>error.code</th><th>error.message</th></tr></thead><tbody>';
+  for(const r of results){
+    const status = r.status || 0;
+    const cls = (status >=200 && status <300) ? 'ok' : (status >=400 && status <500 ? 'warn' : 'err');
+    const errc = r.error ? (r.error.code||'') : '';
+    const errmsg = r.error ? (r.error.message||'') : '';
+    html += `<tr class="${cls}"><td>${escapeHtml(r.service)}</td><td>${status}</td><td>${r.duration_ms||'-'}</td><td>${escapeHtml(errc)}</td><td>${escapeHtml(errmsg)}</td></tr>`;
+  }
+  html += '</tbody></table>';
+  resultsDiv.innerHTML = html;
+}
+
+function escapeHtml(s){ if(!s) return ''; return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+
+// stats refresh
+async function refreshStats(){
+  try{
+    const r = await fetch('/v1/stats'); const j = await r.json();
+    document.getElementById('statsPre').textContent = JSON.stringify(j, null, 2);
+  }catch(e){
+    document.getElementById('statsPre').textContent = 'error: '+e;
+  }
+}
+setInterval(refreshStats,1000);
+refreshStats();
+
+// toast
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.display = 'block';
+  setTimeout(()=> t.style.display='none', 3000);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+version: "3.9"
+
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  go-service:
+    build:
+      context: ./go-service
+    image: local/go-service
+    container_name: go-service
+    environment:
+      - SERVICE_NAME=go-service
+      - LISTEN_ADDR=0.0.0.0:8080
+    expose:
+      - "8080"
+    ports:
+      - "8080:8080"    
+    restart: unless-stopped
+    logging: *default-logging
+
+  python-service:
+    build:
+      context: ./python-service
+    image: local/python-service
+    container_name: python-service
+    environment:
+      - SERVICE_NAME=python-service
+      - LISTEN_ADDR=0.0.0.0:8080
+    expose:
+      - "8080"
+    ports:
+      - "8081:8080"    
+    restart: unless-stopped
+    logging: *default-logging
+
+  java-service:
+    build:
+      context: ./java-service
+    image: local/java-service
+    container_name: java-service
+    environment:
+      - SERVICE_NAME=java-service
+      - LISTEN_ADDR=0.0.0.0:8080
+    expose:
+      - "8080"
+    ports:
+      - "8082:8080"    
+    restart: unless-stopped
+    logging: *default-logging
+
+  emulator:
+    build:
+      context: ./emulator-service
+    image: local/emulator-service
+    container_name: emulator
+    environment:
+      - SERVICE_NAME=emulator
+      - LISTEN_ADDR=0.0.0.0:8080
+      - GO_BASE_URL=http://go-service:8080
+      - PY_BASE_URL=http://python-service:8080
+      - JAVA_BASE_URL=http://java-service:8080
+    depends_on:
+      - go-service
+      - python-service
+      - java-service
+    ports:
+      - "8083:8080"  
+    restart: unless-stopped
+    logging: *default-logging
