@@ -1,0 +1,44 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+
+  # prometheus:
+  #   config:
+  #     scrape_configs:
+  #       - job_name: 'mimir'
+  #         scrape_interval: 15s
+  #         static_configs:
+  #           - targets: ['mimir:9009']
+  #       - job_name: 'grafana'
+  #         scrape_interval: 15s
+  #         static_configs:
+  #           - targets: ['grafana:3000']
+
+exporters:
+  otlp/tempo:
+    endpoint: "tempo:4317"
+    tls:
+      insecure: true
+  
+  prometheusremotewrite:
+    endpoint: "http://mimir:9009/api/v1/push"
+    tls:
+      insecure: true
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp/tempo]
+    metrics:
+      receivers: [otlp] 
+      processors: [batch]
+      exporters: [prometheusremotewrite] 

@@ -1,0 +1,34 @@
+# Файл: monitoring/configs/mimir/mimir-config.yaml
+target: all,alertmanager
+
+multitenancy_enabled: false
+
+blocks_storage:
+  backend: filesystem
+  filesystem:
+    dir: /data/mimir/data
+
+ruler:
+  alertmanager_url: http://localhost:8080/alertmanager
+
+server:
+  http_listen_port: 9009
+
+ingester:
+  ring:
+    instance_addr: 127.0.0.1
+    kvstore:
+      store: inmemory
+    replication_factor: 1
+
+distributor:
+  ring:
+    instance_addr: 127.0.0.1
+    kvstore:
+      store: inmemory
+
+common:
+  storage:
+    backend: filesystem
+    filesystem:
+      dir: /data/mimir

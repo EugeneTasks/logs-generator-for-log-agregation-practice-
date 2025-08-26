@@ -1,6 +1,3 @@
-version: "3.9"
-
-
 x-logging: &default-logging
   driver: "json-file"
   options:
@@ -16,12 +13,22 @@ services:
     environment:
       - SERVICE_NAME=go-service
       - LISTEN_ADDR=0.0.0.0:8080
+      - OTEL_SERVICE_NAME=go-service
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_RESOURCE_ATTRIBUTES=service.version=1.0,deployment.environment=dev
     expose:
       - "8080"
     ports:
       - "8080:8080"    
     restart: unless-stopped
     logging: *default-logging
+    networks:
+      - backplane
+      # - monitoring
+    # depends_on:
+    #   - otel-collector
 
   python-service:
     build:
@@ -31,12 +38,22 @@ services:
     environment:
       - SERVICE_NAME=python-service
       - LISTEN_ADDR=0.0.0.0:8080
+      - OTEL_SERVICE_NAME=python-service
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_RESOURCE_ATTRIBUTES=service.version=1.0,deployment.environment=dev
     expose:
       - "8080"
     ports:
       - "8081:8080"    
     restart: unless-stopped
     logging: *default-logging
+    networks:
+      - backplane
+      # - monitoring
+    # depends_on:
+    #   - otel-collector
 
   java-service:
     build:
@@ -46,12 +63,22 @@ services:
     environment:
       - SERVICE_NAME=java-service
       - LISTEN_ADDR=0.0.0.0:8080
+      - OTEL_SERVICE_NAME=java-service
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_RESOURCE_ATTRIBUTES=service.version=1.0,deployment.environment=dev
     expose:
       - "8080"
     ports:
       - "8082:8080"    
     restart: unless-stopped
     logging: *default-logging
+    networks:
+      - backplane
+      # - monitoring
+    # depends_on:
+    #   - otel-collector
 
   emulator:
     build:
@@ -64,6 +91,11 @@ services:
       - GO_BASE_URL=http://go-service:8080
       - PY_BASE_URL=http://python-service:8080
       - JAVA_BASE_URL=http://java-service:8080
+      - OTEL_SERVICE_NAME=emulator-service
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_RESOURCE_ATTRIBUTES=service.version=1.0,deployment.environment=dev
     depends_on:
       - go-service
       - python-service
@@ -72,3 +104,13 @@ services:
       - "8083:8080"  
     restart: unless-stopped
     logging: *default-logging
+    networks:
+      - backplane
+      # - monitoring
+
+networks:
+  backplane:
+    driver: bridge
+    name: backplane
+  # monitoring:
+  #   external: true

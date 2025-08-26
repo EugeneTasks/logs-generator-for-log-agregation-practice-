@@ -1,0 +1,96 @@
+networks:
+  monitoring:
+    driver: bridge
+    name: monitoring
+  # backplane:
+  #   external: true
+
+services:
+  grafana:
+    image: grafana/grafana:10.1.1
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./monitoring/data/grafana:/var/lib/grafana
+      - ./monitoring/configs/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
+    networks:
+      - monitoring
+      - backplane 
+    restart: unless-stopped
+    depends_on:
+      - loki
+      - tempo
+      - mimir
+
+  loki:
+    image: grafana/loki:2.9.1
+    container_name: loki
+    command: -config.file=/etc/loki/loki-config.yaml
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./monitoring/configs/loki/loki-config.yaml:/etc/loki/loki-config.yaml
+      - ./monitoring/data/loki:/data/loki
+    networks:
+      - monitoring
+    restart: unless-stopped
+
+  promtail:
+    image: grafana/promtail:2.9.1
+    container_name: promtail
+    command: -config.file=/etc/promtail/promtail-config.yaml
+    volumes:
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./monitoring/configs/promtail/promtail-config.yaml:/etc/promtail/promtail-config.yaml
+    networks:
+      - monitoring
+    restart: unless-stopped
+    depends_on:
+      - loki
+
+  mimir:
+    image: grafana/mimir:2.10.0
+    container_name: mimir
+    command: -config.file=/etc/mimir.yaml
+    ports:
+      - "9009:9009"
+    volumes:
+      - ./monitoring/configs/mimir/mimir-config.yaml:/etc/mimir.yaml
+      - ./monitoring/data/mimir:/data/mimir
+    networks:
+      - monitoring
+      - backplane 
+    restart: unless-stopped
+
+  tempo:
+    image: grafana/tempo:2.2.0
+    container_name: tempo
+    command: -config.file=/etc/tempo.yaml
+    ports:
+      - "3200:3200" # Tempo UI
+      - "4317:4317" # OTLP gRPC
+      - "4318:4318" # OTLP HTTP
+    volumes:
+      - ./monitoring/configs/tempo/tempo-config.yaml:/etc/tempo.yaml
+      - ./monitoring/data/tempo:/tmp/tempo
+    networks:
+      - monitoring
+    restart: unless-stopped
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.85.0
+    container_name: otel-collector
+    command: --config=/etc/otel-collector-config.yaml
+    volumes:
+      - ./monitoring/configs/otel-collector/otel-collector-config.yaml:/etc/otel-collector-config.yaml
+    # ports:
+    #   - "4317:4317" 
+    #   - "4318:4318"
+    networks:
+      - monitoring
+    restart: unless-stopped
+    depends_on:
+      - tempo
+      - mimir

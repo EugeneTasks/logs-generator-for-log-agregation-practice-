@@ -6,6 +6,15 @@ import time
 import uuid
 from datetime import datetime
 from typing import Optional
+# from opentelemetry import trace, metrics
+# from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+# from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
+# from opentelemetry.sdk.trace import TracerProvider
+# from opentelemetry.sdk.trace.export import BatchSpanProcessor
+# from opentelemetry.sdk.metrics import MeterProvider
+# from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+# from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+# from opentelemetry.sdk.resources import SERVICE_NAME, Resource
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
@@ -14,7 +23,19 @@ SERVICE_NAME = os.getenv("SERVICE_NAME", "python-service")
 LISTEN_ADDR = os.getenv("LISTEN_ADDR", "0.0.0.0:8080")
 BODY_LIMIT = 1 << 20  # 1 MiB
 
+# resource = Resource(attributes={SERVICE_NAME: os.getenv("OTEL_SERVICE_NAME")})
+# trace.set_tracer_provider(TracerProvider(resource=resource))
+# trace.get_tracer_provider().add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+
+# reader = PeriodicExportingMetricReader(OTLPMetricExporter())
+# metrics.set_meter_provider(MeterProvider(resource=resource, metric_readers=[reader]))
+
 app = FastAPI()
+# FastAPIInstrumentor.instrument_app(app)
+
+# tracer = trace.get_tracer(__name__)
+# meter = metrics.get_meter(__name__)
+# request_counter = meter.create_counter("requests_total")
 
 def now_ts() -> str:
     return datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")

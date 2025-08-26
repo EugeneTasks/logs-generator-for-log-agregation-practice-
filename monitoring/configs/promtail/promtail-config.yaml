@@ -1,0 +1,40 @@
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: application-services
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 15s
+    relabel_configs:      
+      - source_labels: [__meta_docker_container_name]
+        regex: '/(python-service|go-service|java-service)'
+        action: keep
+      - source_labels: [__meta_docker_container_name]
+        regex: '^/(.*)$'
+        replacement: '$1'
+        target_label: 'container'
+      - target_label: job
+        replacement: application-services
+    pipeline_stages:
+      - docker: {}
+      - regex:
+          expression: '^(?P<ts>\S+)\s+(?P<level>\S+)\s+(?P<service>\S+)\s+(?P<method>\S+)\s+(?P<path>\S+)\s+(?P<status>\d+)\s+(?P<latency_ms>\d+)\s+(?P<req_id>\S+)(?:\s+(?P<user_id>\S+))?(?:\s+(?P<action>\S+))?\s+msg=(?P<msg>.*)$'
+      - labels:
+          level:
+          service:
+          method:
+          status:
+          action:
+      - timestamp:
+          format: '2006-01-02T15:04:05.000000Z' 
+          source: ts
+      - output:
+          source: msg

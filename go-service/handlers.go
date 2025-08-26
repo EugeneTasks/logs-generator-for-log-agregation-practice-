@@ -4,7 +4,20 @@ import (
 	"encoding/json"
 	"net/http"
 	"time"
+	// "go.opentelemetry.io/otel"
+	// "go.opentelemetry.io/otel/attribute"
+	// "go.opentelemetry.io/otel/metric"
+	// "go.opentelemetry.io/otel/trace"
 )
+
+// var (
+// 	tracer = otel.Tracer("go-service")  // Tracer для спанов
+// 	meter  = otel.Meter("go-service")   // Meter для метрик
+
+// 	// Метрики: счётчик запросов и гистограмма латентности
+// 	requestsTotal, _ = meter.Int64Counter("requests_total", metric.WithDescription("Total number of requests"))
+// 	latencyHist, _   = meter.Float64Histogram("request_latency_ms", metric.WithDescription("Request latency in ms"))
+// )
 
 type healthResponse struct {
 	Status  string `json:"status"`
